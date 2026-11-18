@@ -14,19 +14,23 @@ control = thermal.FanControl()
 
 
 class Pwm:
-    def __init__(self, chip):
+    def __init__(self, chip, base='/sys/class/pwm'):
         self.period_value = None
         try:
             int(chip)
             chip = f'pwmchip{chip}'
         except ValueError:
             pass
-        self.filepath = f"/sys/class/pwm/{chip}/pwm0/"
+        self.filepath = os.path.join(base, chip, 'pwm0', '')
+        # The channel stays exported after the service stops, and exporting
+        # it again fails with EBUSY. Export only when it isn't there yet.
+        if os.path.isdir(self.filepath):
+            return
         try:
-            with open(f"/sys/class/pwm/{chip}/export", 'w') as f:
+            with open(os.path.join(base, chip, 'export'), 'w') as f:
                 f.write('0')
         except OSError:
-            print("Waring: init pwm error")
+            print("Warning: init pwm error")
             traceback.print_exc()
 
     def period(self, ns: int):

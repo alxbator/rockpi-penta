@@ -138,5 +138,46 @@ class FanThreadTest(unittest.TestCase):
         self.assertEqual(read_disks.call_count, 2)
 
 
+class PwmTest(unittest.TestCase):
+    """Pwm on a fake /sys/class/pwm."""
+
+    def setUp(self):
+        self.base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.base)
+        os.mkdir(os.path.join(self.base, 'pwmchip0'))
+        self.export = os.path.join(self.base, 'pwmchip0', 'export')
+        open(self.export, 'w').close()
+
+    def make(self, chip):
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            pwm = fan.Pwm(chip, base=self.base)
+        return pwm, out.getvalue() + err.getvalue()
+
+    def test_exports_a_new_channel(self):
+        pwm, log = self.make('0')
+        with open(self.export) as f:
+            self.assertEqual(f.read(), '0')
+        self.assertEqual(pwm.filepath, os.path.join(self.base, 'pwmchip0', 'pwm0', ''))
+        self.assertEqual(log, '')
+
+    def test_channel_left_by_the_last_run_isnt_exported_again(self):
+        # The kernel answers EBUSY to a second export; the service used to
+        # log that as a traceback on every restart.
+        os.mkdir(os.path.join(self.base, 'pwmchip0', 'pwm0'))
+        pwm, log = self.make('pwmchip0')
+        with open(self.export) as f:
+            self.assertEqual(f.read(), '')
+        self.assertEqual(log, '')
+        pwm.period_us(40)
+        with open(os.path.join(pwm.filepath, 'period')) as f:
+            self.assertEqual(f.read(), '40000')
+
+    def test_export_error_is_logged(self):
+        shutil.rmtree(os.path.join(self.base, 'pwmchip0'))  # no such chip
+        _, log = self.make('0')
+        self.assertIn('Warning: init pwm error', log)
+
+
 if __name__ == '__main__':
     unittest.main()
