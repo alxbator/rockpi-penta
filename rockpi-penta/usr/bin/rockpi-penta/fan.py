@@ -7,8 +7,10 @@ import threading
 import gpiod
 
 import misc
+import thermal
 
 pin = None
+control = thermal.FanControl()
 
 
 class Pwm:
@@ -73,13 +75,34 @@ def read_temp():
     return t
 
 
+def poll():
+    """Read the temperatures, set the fan level and return its duty cycle."""
+    cpu = thermal.Reading('cpu', 'CPU', read_temp())
+    try:
+        line = control.update([cpu] + thermal.read_disk_temps(), misc.conf)
+    except Exception:
+        # Trouble with the disks must not stop the fan: go by the CPU alone.
+        traceback.print_exc()
+        line = control.update([cpu], misc.conf)
+    if line:
+        print(line, flush=True)
+    return control.dc
+
+
 def get_dc(cache={}):
     if misc.conf['run'].value == 0:
+        if cache.get('on', True):
+            print('fan off: switched off', flush=True)
+            control.reset()       # log the speed again once switched back on
+            cache['time'] = None  # and poll at once then
+        cache['on'] = False
         return 0.999
+    cache['on'] = True
 
-    if time.time() - cache.get('time', 0) > 60:
-        cache['time'] = time.time()
-        cache['dc'] = misc.fan_temp2dc(read_temp())
+    now = time.monotonic()
+    if cache.get('time') is None or now - cache['time'] > 60:
+        cache['time'] = now
+        cache['dc'] = poll()
 
     return cache['dc']
 

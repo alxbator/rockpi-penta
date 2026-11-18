@@ -1,0 +1,15 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {
+    "version": [7, 3],
+    "svn_revision": "5338",
+    "platform_info": "aarch64-linux-6.1.115-8-rk2501",
+    "build_info": "(local build)",
+    "argv": ["smartctl", "-n", "standby,3", "-j", "-A", "/dev/sdz"],
+    "messages": [
+      {"string": "Smartctl open device: /dev/sdz failed: No such device", "severity": "error"}
+    ],
+    "exit_status": 2
+  },
+  "local_time": {"time_t": 1795339200, "asctime": "Tue Nov 17 12:00:00 2026 MSK"}
+}

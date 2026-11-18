@@ -8,7 +8,9 @@ import traceback
 
 import gpiod
 from configparser import ConfigParser
-from collections import defaultdict, OrderedDict
+from collections import defaultdict
+
+import thermal
 
 cmds = {
     'blk': "lsblk | awk '{print $1}'",
@@ -19,8 +21,6 @@ cmds = {
     'men': "free -m | awk 'NR==2{printf \"Mem: %s/%sMB\", $3,$2}'",
     'disk': "df -h | awk '$NF==\"/\"{printf \"Disk: %d/%dGB %s\", $3,$2,$5}'"
 }
-
-lv2dc = OrderedDict({'lv3': 0, 'lv2': 0.25, 'lv1': 0.5, 'lv0': 0.75})
 
 
 def check_output(cmd):
@@ -48,12 +48,12 @@ def get_cpu_temp():
     return temp
 
 
-def read_conf():
+def read_conf(path='/etc/rockpi-penta.conf'):
     conf = defaultdict(dict)
+    cfg = ConfigParser()
 
     try:
-        cfg = ConfigParser()
-        cfg.read('/etc/rockpi-penta.conf')
+        cfg.read(path)
         # fan
         conf['fan']['lv0'] = cfg.getfloat('fan', 'lv0')
         conf['fan']['lv1'] = cfg.getfloat('fan', 'lv1')
@@ -94,6 +94,12 @@ def read_conf():
         conf['oled']['rotate'] = False
         conf['oled']['f-temp'] = False
         conf['oled']['timeout'] = 10  # minutes
+
+    # The disk thresholds and [fan] hysteresis are newer still. Each of these
+    # keys falls back to its default on its own, so an old config keeps the
+    # values above.
+    for section, values in thermal.read_conf(cfg).items():
+        conf[section].update(values)
 
     return conf
 
@@ -151,13 +157,6 @@ def get_disk_info(cache={}):
 def slider_next(pages):
     conf['idx'].value += 1
     return pages[conf['idx'].value % len(pages)]
-
-
-def fan_temp2dc(t):
-    for lv, dc in lv2dc.items():
-        if t >= conf['fan'][lv]:
-            return dc
-    return 0.999
 
 
 def fan_switch():
